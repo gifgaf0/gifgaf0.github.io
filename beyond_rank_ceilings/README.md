@@ -1,7 +1,7 @@
 # Beyond Rank Ceilings
 
 *Beyond Rank Ceilings: Exact Pre-Standardization Diagnostics for Degree-2 and Masked Subspace Invariants*
-(Matthew Gifford, Draft v2, December 2026). Companion to the generator-induced invariants note,
+(Matthew Gifford, Draft v2, December 2026), Zenodo doi:10.5281/zenodo.25019975 (all versions: doi:10.5281/zenodo.25019974). Companion to the generator-induced invariants note,
 doi:10.5281/zenodo.25018767 (all versions: doi:10.5281/zenodo.23411023).
 
 | File | What it is |

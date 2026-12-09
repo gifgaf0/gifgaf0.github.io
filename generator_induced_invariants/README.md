@@ -16,8 +16,10 @@ at module rank 4 (n = 64), could not see its ceiling of 76.
 
 | File | What it is |
 |---|---|
-| `generator_induced_invariants_v1.tex` | The note's source (canonical), in the same house style as the SLWE note. |
-| `generator_induced_invariants_v1.pdf` | The note, 12 pages, built by `build_pdf.py`. |
+| `generator_induced_invariants_v2.tex` | The note's source for version 2 (canonical); `build_pdf.py` builds it. |
+| `generator_induced_invariants_v1.tex` | Version 1 source, kept as deposited. |
+| `generator_induced_invariants_v2.pdf` | Version 2, 12 pages, built by `build_pdf.py`. |
+| `generator_induced_invariants_v1.pdf` | Version 1 as deposited on Zenodo (md5 `a2a1f2d0…`). |
 | `build_pdf.py` | Reproducible build (fixed `SOURCE_DATE_EPOCH`; rebuilds byte-identical). It refuses to build if the SHA-256 printed in §7 does not match the tool, if the tool's self-test fails, if the LaTeX log shows any error, undefined reference or over/underfull box, or if the printed path, checksum or command would not copy and paste exactly. |
 | `diagnostics/design_matrix_rank.py` | The §4 diagnostic. Pure Python 3.8+, no dependencies. |
 | `ZENODO_DRAFT.md`, `ZENODO_DESCRIPTION.txt` | What to deposit, the record settings, and the description to paste (one line per paragraph). Nothing is deposited. |

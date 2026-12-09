@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Build generator_induced_invariants_v1.pdf from its LaTeX source, reproducibly. Nothing here is deposited.
+"""Build generator_induced_invariants_v2.pdf from its LaTeX source, reproducibly. Nothing here is deposited.
 
 Plain-language summary: the note generalizes the SLWE rank collapse into a reusable result and ships the diagnostic it
 describes. This build refuses to produce a PDF that disagrees with the tool it cites:
@@ -15,7 +15,7 @@ byte-identical. The script prints the md5 (the checksum Zenodo shows) and SHA-25
 import hashlib, os, re, shutil, subprocess, sys
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-BASE = "generator_induced_invariants_v1"
+BASE = "generator_induced_invariants_v2"
 TEX = os.path.join(HERE, BASE + ".tex")
 PDF = os.path.join(HERE, BASE + ".pdf")
 TOOL = os.path.join(HERE, "diagnostics", "design_matrix_rank.py")

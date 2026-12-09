@@ -1,0 +1,454 @@
+\documentclass[11pt]{article}
+\usepackage[a4paper,margin=2.6cm]{geometry}
+\usepackage{amsmath,amssymb,amsthm}
+\usepackage{booktabs}
+\usepackage[hidelinks]{hyperref}
+\usepackage{xcolor}
+\usepackage{needspace}
+\usepackage{seqsplit}
+\emergencystretch=2.5em
+
+\newtheorem{proposition}{Proposition}
+\theoremstyle{remark}
+\newtheorem{remark}{Remark}
+
+\newcommand{\F}{\mathbb{F}}
+\newcommand{\Z}{\mathbb{Z}}
+\newcommand{\TVD}{\mathrm{TVD}}
+\newcommand{\safeN}{\text{safe\_N}}
+\newcommand{\distN}{\text{dist\_N}}
+\DeclareMathOperator{\rank}{rank}
+\DeclareMathOperator{\Pf}{Pf}
+
+\input{glyphtounicode}
+\pdfgentounicode=1
+\makeatletter
+\DeclareRobustCommand{\_}{%
+  \edef\@tempa{\ttdefault}%
+  \ifx\f@family\@tempa\char95 \else\textunderscore\fi\penalty300\relax}
+\makeatother
+\newcommand{\doi}[1]{\href{https://doi.org/#1}{\nolinkurl{#1}}}
+\renewcommand{\labelitemi}{$\bullet$}
+
+\title{Beyond Rank Ceilings:\\ Exact Pre-Standardization Diagnostics for Degree-2 and\\ Masked Subspace Invariants}
+\author{Matthew Gifford\\ \small Independent researcher, Hollister, California, USA}
+\date{\small Draft v2, December 2026}
+
+\begin{document}
+\maketitle
+
+\begin{abstract}
+A companion note showed that any public-key construction built by feeding random seeds through a fixed linear
+generator factors as $M = RD$, imposing a rank ceiling $\rank M \le \rank D$ that can hide below toy-scale test
+dimensions and be caught cheaply by exact linear algebra. Many structural weaknesses in post-quantum proposals,
+however, leave individual public matrices full rank: they live in degree-2 products, matrix pencils, or shared
+invariant subspaces whose exploitability depends on whether the error distribution masks them.
+
+This paper extends the pre-standardization diagnostic framework across three cryptographic families---structured
+codes, multivariate quadratic (MQ) schemes, and ring-structured lattices---under a unified Invariant $\times$
+Visibility $\times$ Masking methodology. We implement three exact, dependency-free diagnostics in pure Python
+(\texttt{invariants\_bench.py}): (L2a) primal and dual Schur-square rank checks for linear codes, exhibiting a
+three-zone visibility trap on Generalized Reed--Solomon codes; (L2b) an exact Hessenberg characteristic-polynomial
+and polynomial square-root test on symmetric polar pencils over odd prime fields, separating the Oil-and-Vinegar
+phase transition ($v < o$, $v = o$, $v > o$) while documenting the characteristic-2 Pfaffian obstruction; and (L3a)
+an exact Frobenius splitting detector paired with an integer dynamic-programming noise-masking gate that
+operationalizes Remark~1 of the companion note. Using exact rational total variation distance (TVD) and chi-square
+divergence ($\chi^2$), L3a brackets the number of samples needed to distinguish each invariant subspace's projected
+error distribution from uniform: $\safeN$ is a certified lower bound that also holds against single-slot projection
+attacks, and $\distN$ is a certified upper bound for distinguishing with the secret's projection known (an attack
+that must guess it pays roughly a further $\ln q$ factor). Across $X^{64}-1 \bmod 3329$ with $\mathrm{CBD}_2$ noise,
+small-order roots ($r \le 8$) are distinguishable well before $2^{64}$ samples, whereas order-16 and higher roots are
+certified masked at $N = 2^{64}$; for FIPS~203 ML-KEM ($X^{256}+1 \bmod 3329$, $\eta = 2$), a single-slot symmetry
+argument certifies each of the 128 quadratic NTT slots, individually and against single-slot projection attacks,
+masked up to $2^{745.7}$ samples ($\TVD_{2\mathrm{D}} \le 2.5\times 10^{-114}$). The full self-test suite runs in
+under a second in pure Python with zero external dependencies.
+\end{abstract}
+
+\paragraph{Epistemic conventions.} As in the companion note~\cite{Gif26}, claims are tiered. Every proposition and
+numerical table entry below is T1: proven from the stated definitions, or verified by exact integer and rational
+arithmetic in \texttt{invariants\_bench.py --self-test}, with no floating-point arithmetic in any verdict (floating
+point is used only to print values such as $2^{74.4}$). Heuristic attack-cost formulas (such as the extended
+Kipnis--Shamir bar in Section~\ref{sec:l2b}) and heuristic estimates (such as the chance-deficiency rate of random
+controls in Section~\ref{sec:l2a}) are explicitly marked as such, and are separated from structural detections.
+
+\section{Introduction}
+
+In~\cite{Gif26}, we analyzed a simple linear-algebraic failure mode: when a public-key construction applies a fixed
+linear generator to random seeds, the resulting public map factors as $M = RD$, so $\rank M \le \rank D$ for every
+seed draw and every instance size. A companion visibility principle showed that empirical rank checks run at
+ambient dimension $n(k) \le \rank D$ return clean results on broken schemes.
+
+Linear rank, however, is only the degree-1 layer of a wider structural hierarchy. Most published structural breaks in
+post-quantum cryptography occur on full-rank public objects:
+\begin{itemize}
+\item \textbf{Structured codes (degree-2):} Generalized Reed--Solomon (GRS) and algebraic-geometry (AG) codes have
+  full-rank generator matrices, yet their componentwise (Schur) squares have abnormally small
+  dimension~\cite{Wie10,FGOPT13,CMP14}.
+\item \textbf{Multivariate quadratic schemes (degree-2 pencils):} Balanced Oil-and-Vinegar ($v = o$) publishes
+  full-rank symmetric polar forms $P_i$, yet every matrix pencil $P_0^{-1}P_j$ has a characteristic polynomial that
+  is an exact square~\cite{KS98}.
+\item \textbf{Ring-structured lattices (invariant subspaces and masking):} Every multiplication map in Ring-LWE or
+  Module-LWE preserves fixed subspaces determined by the factorization of the defining polynomial modulo $q$. As
+  noted in Remark~1 of~\cite{Gif26}, an invariant subspace is a weakness only when the projected error distribution
+  remains far from uniform~\cite{ELOS15,CIV16,Pei16}.
+\end{itemize}
+This paper asks whether the same pre-standardization discipline---exact arithmetic, zero dependencies, explicit
+controls, and visibility curves---can be pushed to degree-2 invariants and masked subspaces without losing
+mathematical precision or speed.
+
+\paragraph{Contributions.}
+\begin{enumerate}
+\item \textbf{Primal/dual Schur-square visibility (Section~\ref{sec:l2a}):} An exact $\F_q$ diagnostic checking both
+  $C^{\star 2}$ and $(C^\perp)^{\star 2}$, demonstrating a three-zone visibility trap on GRS codes where high-rate
+  instances saturate the primal check and are caught only by the dual.
+\item \textbf{Exact polar-pencil invariant and boundaries (Section~\ref{sec:l2b}):} An exact Hessenberg
+  characteristic-polynomial and polynomial square-root test over odd prime fields that maps the Oil-and-Vinegar
+  transition ($v < o$ caught at L1, $v = o$ caught at L2b, $v > o$ pencil-blind), together with an explicit account
+  of the characteristic-2 Pfaffian obstruction and the gap between pencil blindness and extended Kipnis--Shamir
+  security.
+\item \textbf{Operationalizing Remark~1 with certified sample bounds (Section~\ref{sec:l3a}):} A Frobenius splitting
+  detector paired with an exact integer dynamic-programming convolution over $\Z_q$ that computes exact rational TVD
+  and $\chi^2$ divergence. It yields a certified sample bracket $[\safeN, \distN]$ for distinguishing the projected
+  error distribution from uniform: $\safeN$ also lower-bounds the samples needed by any single-slot projection
+  attack, while $\distN$ assumes the secret's projection is known, so an attack that must guess it pays roughly a
+  further $\ln q$ factor. We prove that checking one quadratic slot of $X^{256}+1 \bmod 3329$ certifies each of the
+  128 NTT slots of ML-KEM individually.
+\item \textbf{A reproducible, sub-second prototype (Section~\ref{sec:repro}):} A standalone pure-Python
+  implementation (\texttt{invariants\_bench.py}) whose full self-test suite runs in under a second without external
+  libraries, and which regenerates Tables~\ref{tab:l2a}--\ref{tab:l3a} as LaTeX.
+\end{enumerate}
+
+\section{Unified Framework: Invariant $\times$ Visibility $\times$ Masking}\label{sec:framework}
+
+A pre-standardization diagnostic should answer three questions in order:
+\begin{enumerate}
+\item \textbf{Invariant:} What algebraic or geometric quantity remains confined across all public keys of the
+  construction?
+\item \textbf{Visibility:} At what instance size or parameter ratio does the confined quantity separate from a uniform
+  control?
+\item \textbf{Masking:} When an invariant is present (as with Ring-LWE subspaces), does the noise distribution mask it
+  over $N$ attacker samples, or does it remain distinguishable?
+\end{enumerate}
+Each check in \texttt{invariants\_bench.py} returns a structured verdict from four mutually exclusive states:
+\begin{itemize}
+\item \texttt{PASS}: no invariant detected by this layer, and no parameter bar tripped.
+\item \texttt{FAIL}: an unmasked structural invariant is certified by exact arithmetic.
+\item \texttt{MASKED\_INVARIANT}: a structural invariant exists, but exact divergence bounds certify that $N$
+  i.i.d.\ projected samples remain within advantage $\tau$ of uniform. This is not a \texttt{PASS}: the invariant is
+  present, and the verdict holds only for the stated $N$ and for attacks that use one projection at a time.
+\item \texttt{WEAK\_PARAMS}: the structural layer is blind, but an explicit attack-cost formula flags the supplied
+  parameters below the target security bar (clearly separated from structural detection).
+\end{itemize}
+
+\section{L2a: Code Schur-Square Rank and Primal/Dual Visibility}\label{sec:l2a}
+
+Let $C \subseteq \F_q^n$ be a linear $[n, k]$ code with generator matrix $G \in \F_q^{k \times n}$ and rows
+$g_0, \dots, g_{k-1}$. The Schur square $C^{\star 2}$ is the linear span of all componentwise products
+$g_i \star g_j = (g_{i,0}g_{j,0}, \dots, g_{i,n-1}g_{j,n-1}) \in \F_q^n$ for $0 \le i \le j < k$. A generic $[n, k]$
+code attains the ceiling
+\[
+  \dim(C^{\star 2}) = \min\!\left(n, \binom{k+1}{2}\right),
+\]
+whereas a Generalized Reed--Solomon (GRS) code satisfies $\dim(C^{\star 2}) = \min(n, 2k-1)$, because products of
+polynomials of degree at most $k-1$ have degree at most $2k-2$. This square-code distinguisher underlies the
+structural attacks on GRS subcodes~\cite{Wie10} and AG codes~\cite{CMP14}, and its dual form is the high-rate
+distinguisher for alternant and Goppa codes~\cite{FGOPT13}; the original key recovery for GRS-based
+schemes~\cite{SS92} predates it and does not use Schur products.
+
+\paragraph{The primal/dual visibility trap.} Just as a linear rank ceiling $\rho$ hides whenever
+$n(k) \le \rho$~\cite{Gif26}, the GRS Schur-square collapse hides on the primal code $C$ whenever $n \le 2k-1$ (rate
+$k/n > 1/2$). Because the dual of a GRS code is again GRS, of dimension $n-k$, checking the dual code
+$C^\perp = \ker(G)$ via $(C^\perp)^{\star 2}$ detects high-rate GRS codes whenever
+$2(n-k)-1 < \min\bigl(n, \binom{n-k+1}{2}\bigr)$.
+
+Table~\ref{tab:l2a} reports the exact visibility sweep produced by \texttt{invariants\_bench.py} for $k = 5$ over
+$\F_{251}$ across $n \in \{6, 7, 8, 9, 10, 11, 12, 16, 20\}$. Three regimes emerge:
+\begin{itemize}
+\item For $n \in \{6, 7\}$, both primal and dual squares saturate their generic ceilings, so L2a is blind.
+\item For $n \in \{8, 9\}$, the primal square is still saturated (8 and 9), while the dual square drops to $5 < 6$
+  and $7 < 9$, catching the GRS structure.
+\item For $n = 10$, both primal and dual catch the collapse ($9 < 10$); for $n \ge 11$, the dual saturates at $n$
+  while the primal remains pinned at $9 < \min(n, 15)$, so the primal alone catches it. The self-test asserts each
+  regime, including that the dual is not deficient for $n \ge 11$.
+\end{itemize}
+Random $[n, 5]$ controls pass at every tested length. (Heuristically, when $n = \binom{k+1}{2} = 15$ a uniform random
+code is square-deficient by chance with probability roughly $1/q \approx 0.4\%$; this rate is an estimate, not a
+verified bound, so production use should confirm failures across multiple seeds.)
+
+\begin{table}[!tbp]
+\centering
+\small
+\input{tables/table1.tex}
+\caption{Exact L2a Schur-square visibility sweep for $k = 5$ over $\F_{251}$, generated by
+\texttt{invariants\_bench.py --latex-tables}. $\mathrm{exp}_C = \min(n, 15)$ and
+$\mathrm{exp}_D = \min\bigl(n, \binom{n-5+1}{2}\bigr)$ are the generic primal and dual ceilings; GRS satisfies
+$\mathrm{GRS}_C = \min(n, 9)$ and $\mathrm{GRS}_D = \min(n, 2(n-5)-1)$.}
+\label{tab:l2a}
+\end{table}
+
+\section{L2b: Multivariate Quadratic Polar Pencils}\label{sec:l2b}
+
+In an Oil-and-Vinegar signature scheme with $o$ oil variables and $v$ vinegar variables ($n = o + v$) over an odd
+prime field $\F_q$, each secret quadratic form has symmetric polar matrix
+\[
+  F_i = \begin{pmatrix} 0_{o\times o} & B_i \\ B_i^T & C_i \end{pmatrix},
+\]
+and the public polar matrices are $P_i = T^T F_i T$ for a secret invertible $T \in GL_n(\F_q)$.
+
+\begin{proposition}[Balanced OV pencil square]\label{prop:ov}
+Let $q$ be an odd prime and $v = o$. If $P_0$ is invertible, then for every $j$, the matrix $W_j = P_0^{-1}P_j$ has
+characteristic polynomial $\chi_{W_j}(\lambda) = h_j(\lambda)^2$ for a monic polynomial $h_j \in \F_q[\lambda]$ of
+degree $o$.
+\end{proposition}
+
+\begin{proof}
+Since $P_0^{-1}P_j = T^{-1}(F_0^{-1}F_j)T$ is similar to $F_0^{-1}F_j$, they share the same characteristic
+polynomial. With $v = o$, the block form gives $\det F_0 = \pm(\det B_0)^2$; since $P_0 = T^TF_0T$ is invertible, so
+is $F_0$, and hence so is $B_0$. Then
+\[
+  F_0^{-1}F_j =
+  \begin{pmatrix} -B_0^{-T}C_0B_0^{-1} & B_0^{-T} \\ B_0^{-1} & 0 \end{pmatrix}
+  \begin{pmatrix} 0 & B_j \\ B_j^T & C_j \end{pmatrix}
+  = \begin{pmatrix} B_0^{-T}B_j^T & * \\ 0 & B_0^{-1}B_j \end{pmatrix}.
+\]
+The two diagonal $o \times o$ blocks are transposes of each other up to similarity:
+$(B_0^{-1}B_j)^T = B_j^TB_0^{-T} = B_0^T(B_0^{-T}B_j^T)B_0^{-T}$. Hence they have the same characteristic polynomial
+$h_j(\lambda)$, and $\chi_{W_j}(\lambda) = h_j(\lambda)^2$.
+\end{proof}
+
+\paragraph{Exact computation and phase transition.} The diagnostic \texttt{check\_mq\_pencil} first checks individual
+ranks (L1): when $v < o$, every $F_i$ has rank at most $2v < o + v$, so L1 catches it immediately. When all $P_i$ are
+full rank, L2b computes $W_j = P_0^{-1}P_j$, extracts $\chi_{W_j}(\lambda) = \det(\lambda I - W_j)$ via exact
+upper-Hessenberg similarity reduction (valid for any prime $q$, with no $q > n$ restriction), and tests whether
+$\chi_{W_j}$ is a square via exact coefficient-by-coefficient polynomial square root (\texttt{poly\_exact\_sqrt}).
+
+Table~\ref{tab:l2b} shows the phase transition at $o = 5$, $q = 251$. When $v > o$, the oil subspace is no longer
+half the ambient space, and $\chi_{W_j}$ is generically square-free---L2b is pencil-blind. However, small $v - o$
+remains vulnerable to the extended Kipnis--Shamir attack~\cite{KPG99}, whose cost scales as $q^{v-o-1}o^4$. When the
+caller declares \texttt{ov\_shape=True} (and passes all $m = o$ public equations), \texttt{check\_mq\_pencil}
+evaluates this cost bar and reports \texttt{WEAK\_PARAMS} if $q^{v-o-1}o^4 < 2^{128}$, compared in exact integers. At
+toy $q = 251$, $v \in \{6, 7, 10\}$ fall far below $2^{128}$ ($\approx 2^{9.3}$, $2^{17.3}$, $2^{41.2}$), whereas the
+UOV-Is parameter shape ($o = 44$, $v = 68$, field size 256) clears the KPG99 bar at $2^{205.8}$. We stress that KPG99
+is only a necessary parameter bar, not a full UOV security estimate: modern intersection and rectangular MinRank
+attacks~\cite{Beu21,Beu22} cost significantly less.
+
+\begin{table}[!tbp]
+\centering
+\small
+\input{tables/table2.tex}
+\caption{Exact L2b Oil-and-Vinegar phase transition ($o = 5$, $q = 251$) and UOV-Is cost-bar check, generated by
+\texttt{invariants\_bench.py --latex-tables}. KS-ext values are printed in floating point; the
+\texttt{WEAK\_PARAMS} verdicts compare $q^{v-o-1}o^4$ with $2^{128}$ in exact integers.}
+\label{tab:l2b}
+\end{table}
+
+\paragraph{The characteristic-2 Pfaffian obstruction.} UOV and MAYO, both NIST additional-signature candidates, use
+$\F_{2^k}$. In characteristic 2, every polar form $P_i = Q_i + Q_i^T$ is alternating ($x^TP_ix = 0$), so for even
+$n$, $\det(\lambda P_0 - P_j) = \Pf(\lambda P_0 - P_j)^2$ is identically a square even for uniformly random quadratic
+forms. Consequently, the square-characteristic-polynomial test is mathematically restricted to odd characteristic,
+and \texttt{check\_mq\_pencil} rejects even $q$ with an error.
+
+\section{L3a: Invariant Subspaces and the Exact Noise-Masking Gate}\label{sec:l3a}
+
+In Ring-LWE and Module-LWE over $R_q = \F_q[X]/(f(X))$, every multiplication map preserves the ideals corresponding
+to factors of $f(X) \bmod q$. Remark~1 of~\cite{Gif26} noted that detecting such subspaces is insufficient: ML-KEM's
+$X^{256}+1 \bmod 3329$ splits into 128 irreducible quadratics, yet the noise projected onto each slot is
+statistically close to uniform, whereas weak Ring-LWE instances project errors onto small subsets of
+$\F_q$~\cite{ELOS15,CIV16,Pei16}. L3a turns Remark~1 into an exact, two-stage computation.
+
+\subsection{Stage 1: Exact Frobenius Splitting and DP Convolution}
+
+Given square-free $f(X) \in \F_q[X]$, we compute $\gcd(f, X^q - X)$ and $\gcd(f_{\mathrm{rem}}, X^{q^2} - X)$ via exact
+polynomial square-and-multiply to certify the degrees of all linear and irreducible quadratic factors. Over
+$\F_{3329}$, \texttt{detect\_split\_degrees} certifies 64 linear factors for $X^{64}-1$ and 128 irreducible quadratic
+factors for $X^{256}+1$.
+
+For a linear factor $X - \alpha$ dividing $f(X) \bmod q$, evaluating an error polynomial
+$e(X) = \sum_{j=0}^{d-1} e_jX^j$ with i.i.d.\ coordinates $e_j \sim \mathrm{CBD}_\eta$ at $\alpha$ yields the
+weighted sum $S = \sum_{j=0}^{d-1} e_j\alpha^j \bmod q$. For an irreducible quadratic factor $X^2 - \gamma$ dividing
+$X^d + 1 \bmod q$ ($d$ even),
+\[
+  e(X) \bmod (X^2 - \gamma) = \Bigl(\sum_{k=0}^{d/2-1} e_{2k}\gamma^k\Bigr)
+    + X\Bigl(\sum_{k=0}^{d/2-1} e_{2k+1}\gamma^k\Bigr) \pmod q,
+\]
+so the two slot coordinates are i.i.d.\ copies of the same 1D weighted sum $P$. Because $\mathrm{CBD}_\eta$ has small
+integer support $\{-\eta, \dots, \eta\}$ with exact binomial weights $\binom{2\eta}{k+\eta}$, exact integer
+dynamic-programming convolution over $\Z_q$ computes the exact unnormalized distribution $\mathrm{dist}[0 \dots q-1]$
+in $O(d \cdot q \cdot (2\eta+1))$ integer operations. From $\mathrm{dist}$ and $W = \sum_x \mathrm{dist}[x]$, we obtain
+two exact rational divergences:
+\[
+  \TVD(P, U) = \frac{\sum_{x=0}^{q-1} |q \cdot \mathrm{dist}[x] - W|}{2qW}, \qquad
+  \chi^2(P \,\|\, U) = \frac{q\sum_{x=0}^{q-1}\mathrm{dist}[x]^2}{W^2} - 1.
+\]
+
+\subsection{Stage 2: Certified Sample Bounds}
+
+A single-sample TVD test is too permissive: weak Ring-LWE distinguishers consume $N$ i.i.d.\ samples. Conversely,
+the naive hybrid bound $\TVD(P^{\otimes N}, U^{\otimes N}) \le N \cdot \TVD(P, U)$ is quadratically loose at large
+$N$. We therefore bracket the $N$-sample distinguishing threshold of the projected error distribution using exact
+rational arithmetic on both sides.
+
+\begin{proposition}[Certified sample bracket]\label{prop:bracket}
+Let $P$ be a distribution on $\Z_q$ with uniform distribution $U$, $\TVD = \TVD(P, U)$, and
+$\chi^2 = \chi^2(P \,\|\, U)$. For any $N \ge 1$ and target advantage $\tau \in (0, 1)$:
+\begin{enumerate}
+\item (Certified safe lower bound, 1D):
+  \[\TVD(P^{\otimes N}, U^{\otimes N}) \le \min\bigl(N \cdot \TVD, \sqrt{N \cdot \chi^2/2}\bigr).\]
+  Thus advantage stays strictly below $\tau$ for all
+  $N \le \safeN = \max\bigl(\lceil \tau/\TVD \rceil - 1, \lceil 2\tau^2/\chi^2 \rceil - 1\bigr)$.
+\item (Certified safe lower bound, 2D slot $P_{2\mathrm{D}} = P \otimes P$): Since
+  $D_{\mathrm{KL}}(P_{2\mathrm{D}} \,\|\, U_{2\mathrm{D}}) = 2D_{\mathrm{KL}}(P \,\|\, U) \le 2\chi^2$, Pinsker's
+  inequality gives
+  \[\TVD(P_{2\mathrm{D}}^{\otimes N}, U_{2\mathrm{D}}^{\otimes N}) \le
+  \min\bigl(N \cdot (2\TVD), \sqrt{N \cdot \chi^2}\bigr),\]
+  yielding $\safeN = \max\bigl(\lceil \tau/(2\TVD) \rceil - 1, \lceil \tau^2/\chi^2 \rceil - 1\bigr)$.
+\item (Certified distinguishing upper bound, secret projection known): By Fuchs--van de Graaf,
+  $\mathrm{BC}(P, U) \le \sqrt{1 - \TVD^2}$, so $\TVD(P^{\otimes N}, U^{\otimes N}) \ge 1 - (1 - \TVD^2)^{N/2} \ge
+  1 - e^{-1}$ for all $N \ge \distN = \lceil 2/\TVD^2 \rceil$. For a 2D slot, using the 1D marginal TVD keeps $\distN$
+  a valid upper bound, because projection cannot increase TVD.
+\end{enumerate}
+\end{proposition}
+
+\paragraph{What the bracket bounds.} Both ends concern distinguishing the projected error $e(\alpha)$ from uniform.
+An attacker who observes Ring-LWE samples $(a_i, b_i = a_is + e_i)$ sees $e_i(\alpha)$ only after subtracting
+$a_i(\alpha)s(\alpha)$, and must guess $s(\alpha) \in \F_q$ (or the pair of slot coordinates, for a quadratic slot).
+Two consequences follow. First, $\safeN$ remains a valid lower bound for every single-slot projection attack:
+conditioned on $s$, the observed pairs $(a_i(\alpha), b_i(\alpha))$ are the image of $(a_i(\alpha), e_i(\alpha))$
+under a bijection, with $a_i(\alpha)$ uniform and independent of $e_i$, so their $N$-sample TVD from uniform is at most
+that of $e_1(\alpha), \dots, e_N(\alpha)$. Second, $\distN$ is not an upper bound on such an attack's sample need:
+testing $q$ hypotheses for $s(\alpha)$ costs roughly a further $\ln q$ factor. Neither end says anything about attacks
+that combine several slots, or about Ring-LWE hardness itself.
+
+Combining $\max(\text{hybrid}, \text{Pinsker})$ in $\safeN$ is essential: Pinsker dominates at large $N$, whereas at
+$N = 1$ (as in the noise-width sweep below) the exact single-sample TVD is tighter than Pinsker. Every row of our
+self-test asserts $\safeN < \distN$ as a consistency gate.
+
+\begin{proposition}[Single-slot sufficiency for $X^d + 1$]\label{prop:slot}
+Let $d$ be a power of two and let $X^d + 1 \equiv \prod_{j \text{ odd}}(X^2 - \gamma^j) \pmod q$ be its factorization
+into $d/2$ irreducible quadratics. If the error coordinates $e_0, \dots, e_{d-1}$ are i.i.d.\ and symmetric
+($e_i \overset{d}{=} -e_i$), then the projected error distribution $e(X) \bmod (X^2 - \gamma^j)$ is identical for all
+$d/2$ slots.
+\end{proposition}
+
+\begin{proof}
+Since $\gamma^{d/2} \equiv -1 \pmod q$, for any odd $j$ the map $k \mapsto jk \bmod (d/2)$ is a bijection on
+$\{0, \dots, d/2-1\}$, and $(\gamma^j)^k = \pm\gamma^{jk \bmod (d/2)}$. Because the coordinates $e_{2k}$ are i.i.d.\
+and symmetric, permuting indices and flipping signs leaves the distribution of $\sum_{k=0}^{d/2-1} e_{2k}(\gamma^j)^k
+\bmod q$ invariant; the same holds for the odd coordinates.
+\end{proof}
+
+Proposition~\ref{prop:slot} is a statement about each slot's marginal distribution. The joint distribution of all
+$d/2$ slots is the image of $e$ under the CRT isomorphism $R_q \to \prod_j \F_q[X]/(X^2 - \gamma^j)$; it is therefore
+exactly as far from uniform as $e$ itself, which is far. Masking is a per-slot statement, and Ring-LWE security rests
+on the secret, not on the noise alone.
+
+\subsection{Empirical Results: Root-Order Sweep, ML-KEM Control, and Noise-Width Sweep}
+
+Table~\ref{tab:l3a} shows the exact root-order sweep on $X^{64}-1 \bmod 3329$ with $\mathrm{CBD}_2$ noise at
+$N = 2^{64}$ and $\tau = 1/20$. Orders 1, 2, 4 fail on a single sample. Order 8 ($\TVD = 3.26\times 10^{-3}$) would
+pass a naive single-sample check, but is bracketed between $2^{6.3}$ and $2^{17.5}$ ($\approx 1.9\times 10^5$)
+samples and fails at $N = 2^{64}$. Order 16 ($\TVD = 1.82\times 10^{-13}$, $\chi^2 = 2.02\times 10^{-25}$) crosses
+into \texttt{MASKED\_INVARIANT} at $N = 2^{64}$, certified safe up to $2^{74.4}$ samples---a verdict that the loose
+linear bound $N \cdot \TVD$ would have turned into a \texttt{FAIL}.
+
+For the FIPS~203 ML-KEM-768/1024 control ($X^{256}+1 \bmod 3329$, $\eta = 2$), Proposition~\ref{prop:slot} extends
+the check of one slot to each of the 128 quadratic NTT slots, individually and against single-slot projection attacks:
+$\TVD_{2\mathrm{D}} \le 2.5\times 10^{-114}$, zero empty bins, and $\safeN = 2^{745.7}$ samples
+(\texttt{MASKED\_INVARIANT}). ML-KEM-512 uses the wider $\eta_1 = 3$ for its secret and key noise, which this control
+does not model (Section~\ref{sec:limits}).
+
+Finally, on a noise-width sweep (cf.~\cite{Pei16}) on $X^{32}-1 \bmod 31$ at $\alpha = 1$, $N = 1$,
+$\eta \in \{1, 2, 4, 8, 16\}$, exact TVD decreases strictly from $> 0.40$ at $\eta = 1$ to $< 0.01$ at $\eta = 16$. At
+$\eta = 8$, the exact single-sample TVD ($\approx 0.046 < 0.05$) gives \texttt{MASKED\_INVARIANT} at $N = 1$, while
+$\chi^2 \ge 4\,\TVD^2 \approx 0.0084 > 2\tau^2 = 0.005$, illustrating why combining the hybrid and Pinsker bounds is
+necessary at small $N$.
+
+\begin{table}[!tbp]
+\centering
+\small
+\input{tables/table3.tex}
+\caption{Exact L3a root-order sweep on $X^{64}-1 \bmod 3329$ ($\eta = 2$, $\tau = 1/20$) and the FIPS~203 ML-KEM
+quadratic NTT slot control (one slot, valid for each slot by Proposition~\ref{prop:slot}; its $\chi^2$ is the 1D
+marginal's), generated by \texttt{invariants\_bench.py --latex-tables}. $\safeN$ is the certified lower bound on the
+samples needed to distinguish the projected error from uniform, and also bounds single-slot projection attacks.
+$\distN = \lceil 2/\TVD^2 \rceil$ is the certified upper bound for distinguishing with the secret's projection known;
+an attack that must guess it pays roughly a further $\ln q$ factor.}
+\label{tab:l3a}
+\end{table}
+
+\section{Limitations and Completeness Boundaries}\label{sec:limits}
+
+Extending pre-standardization diagnostics beyond linear rank clarifies where cheap exact algebra ends and hard
+cryptanalysis begins:
+\begin{itemize}
+\item \textbf{Necessary, not sufficient.} Passing L2a, L2b, and L3a rules out specific structural failure modes; it
+  never certifies concrete security. In L2b, UOV instances with $v > o$ are pencil-blind yet remain vulnerable to
+  extended Kipnis--Shamir, intersection, and MinRank attacks if parameters are too small.
+\item \textbf{Characteristic-2 MQ schemes.} The polar-pencil square test applies strictly to odd characteristic
+  because of the Pfaffian identity over $\F_{2^k}$.
+\item \textbf{Goppa codes.} L2a is demonstrated on GRS codes only. The binary Goppa codes of Classic McEliece are
+  subfield subcodes whose squares behave generically except at high rate, where the dual-square distinguisher
+  of~\cite{FGOPT13} applies; L2a does not model them.
+\item \textbf{Scope of L3a masking.} \texttt{MASKED\_INVARIANT} covers attacks that use one projection at a time; it
+  says nothing about attacks that combine slots, or about Ring-LWE hardness (Section~\ref{sec:l3a}).
+\item \textbf{ML-KEM noise model.} The control models only $\mathrm{CBD}_2$ noise on one polynomial. It omits the
+  rounding noise from ciphertext compression and ML-KEM-512's $\eta_1 = 3$.
+\item \textbf{Higher-layer structural attacks.} Layered MinRank in Rainbow~\cite{Beu21,Beu22}, hidden lattice
+  automorphisms in HAWK~\cite{vGP25,SW26}, and asymptotic quantum algorithms for polylogarithmic-rank
+  Module-LWE~\cite{Ant26} lie outside these polynomial-time exact checks.
+\item \textbf{Gap between $\safeN$ and $\distN$.} For an instance whose attacker budget $N$ falls strictly inside
+  $(\safeN, \distN)$, the bracket is inconclusive and the gate reports \texttt{FAIL} conservatively.
+\end{itemize}
+
+\section{Reproducibility}\label{sec:repro}
+
+The prototype is a single dependency-free file, \texttt{invariants\_bench.py}, running under Python~3.8 or later:
+\begin{center}
+\texttt{python3 invariants\_bench.py --self-test}\\
+\texttt{python3 invariants\_bench.py --latex-tables tables}
+\end{center}
+The self-test verifies matrix inversion, Cayley--Hamilton for \texttt{fq\_charpoly}, and \texttt{poly\_exact\_sqrt};
+reproduces Tables~\ref{tab:l2a}, \ref{tab:l2b}, and~\ref{tab:l3a}; checks the ML-KEM-768/1024 control and the
+noise-width sweep; asserts $\safeN < \distN$ on every L3a row; and prints the file's SHA-256. The second command writes
+the three tables exactly as they appear here; this paper's tables were generated by the file with SHA-256
+\texttt{\seqsplit{9b9209bfe70732c4bc48c9a71b491fa2e752b74d8c6efe1d01e1f67890f5ae7b}}. In our measurements the self-test took
+0.4--0.6\,s in a cloud sandbox; timings are machine-dependent. The deposited L1 diagnostic
+(\texttt{design\_matrix\_rank.py}~\cite{Gif26}) is left untouched so its Zenodo checksum remains unchanged.
+
+\paragraph{Acknowledgements.} AI assistants (Anthropic's Claude and Google's Gemini) assisted with prototyping
+\texttt{invariants\_bench.py}, auditing the exact $\chi^2$ sample-complexity bounds and characteristic-2 Pfaffian
+boundary, and drafting this manuscript. The author directed the work, reviewed all mathematical claims and code, and
+takes responsibility for its content.
+
+\begin{thebibliography}{99}
+\bibitem{Ant26} Anthropic. Galactic quasi-polynomial quantum algorithms for integral and module lattices. November
+  2026. \url{https://github.com/anthropics/formal-math/tree/main/lattices}.
+\bibitem{Beu21} W.~Beullens. Improved cryptanalysis of UOV and Rainbow. \emph{EUROCRYPT} 2021. IACR ePrint 2020/1343.
+\bibitem{Beu22} W.~Beullens. Breaking Rainbow takes a weekend on a laptop. \emph{CRYPTO} 2022. IACR ePrint 2022/214.
+\bibitem{CIV16} W.~Castryck, I.~Iliashenko, F.~Vercauteren. Provably weak instances of Ring-LWE revisited.
+  \emph{EUROCRYPT} 2016. IACR ePrint 2016/239.
+\bibitem{CMP14} A.~Couvreur, I.~M\'arquez-Corbella, R.~Pellikaan. A polynomial time attack against algebraic geometry
+  code based public key cryptosystems. \emph{IEEE ISIT} 2014, 1446--1450. IACR ePrint 2014/064.
+\bibitem{ELOS15} Y.~Elias, K.~E.~Lauter, E.~Ozman, K.~E.~Stange. Provably weak instances of Ring-LWE. \emph{CRYPTO}
+  2015. IACR ePrint 2015/106.
+\bibitem{FGOPT13} J.-C.~Faug\`ere, V.~Gauthier-Uma\~na, A.~Otmani, L.~Perret, J.-P.~Tillich. A distinguisher for
+  high-rate McEliece cryptosystems. \emph{IEEE Trans.\ Inf.\ Theory} 59(10) (2013). IACR ePrint 2010/331.
+\bibitem{Gif26} M.~Gifford. Generator-induced invariants in lattice public keys: a pre-standardization rank
+  diagnostic. Zenodo, December 2026, version 2. \doi{10.5281/zenodo.25018767} (all versions:
+  \doi{10.5281/zenodo.23411023}).
+\bibitem{KPG99} A.~Kipnis, J.~Patarin, L.~Goubin. Unbalanced Oil and Vinegar signature schemes. \emph{EUROCRYPT}
+  1999, LNCS 1592, 206--222.
+\bibitem{KS98} A.~Kipnis, A.~Shamir. Cryptanalysis of the Oil and Vinegar signature scheme. \emph{CRYPTO} 1998,
+  LNCS 1462, 257--266.
+\bibitem{Pei16} C.~Peikert. How (not) to instantiate Ring-LWE. \emph{SCN} 2016. IACR ePrint 2016/351.
+\bibitem{SS92} V.~M.~Sidelnikov, S.~O.~Shestakov. On insecurity of cryptosystems based on generalized Reed--Solomon
+  codes. \emph{Discrete Math.\ Appl.} 2(4) (1992), 439--444.
+\bibitem{SW26} Z.~Straznickas, S.~A.~Weis. HAWK-$n$ key recovery reduces to SVP in dimension $n/2+1$. IACR ePrint
+  2026/1593.
+\bibitem{vGP25} D.~M.~H.~van Gent, L.~N.~Pulles. HAWK: having automorphisms weakens key. \emph{IACR Commun.\
+  Cryptol.} 2(2) (2025). IACR ePrint 2025/928.
+\bibitem{Wie10} C.~Wieschebrink. Cryptanalysis of the Niederreiter public key scheme based on GRS subcodes.
+  \emph{PQCrypto} 2010, LNCS 6061, 61--72. IACR ePrint 2009/452.
+\end{thebibliography}
+
+\end{document}

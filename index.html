@@ -3,21 +3,104 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>SQT Geometric Mass Calculator (archived)</title>
+  <title>Matthew Gifford: security and research</title>
+  <meta name="description" content="Matthew Gifford: security analyst and independent researcher in post-quantum cryptography and number theory." />
   <style>
-    html, body { background: #08080f; color: #d8d8f0; font-family: system-ui, -apple-system, sans-serif; margin: 0; }
-    main { max-width: 640px; margin: 0 auto; padding: 48px 16px; line-height: 1.55; }
-    h1 { font-size: 24px; margin: 0 0 16px; }
-    a { color: #7fdcff; }
+    :root { --bg: #0b0d12; --panel: #141821; --text: #e4e7ee; --muted: #9aa3b2; --accent: #6cc4ff; --line: #232a36; }
+    @media (prefers-color-scheme: light) {
+      :root { --bg: #fafbfc; --panel: #ffffff; --text: #1b1f27; --muted: #5a6372; --accent: #0b66c3; --line: #e2e6ec; }
+    }
+    * { box-sizing: border-box; }
+    body { margin: 0; background: var(--bg); color: var(--text); font: 16px/1.6 system-ui, -apple-system, "Segoe UI", sans-serif; }
+    main { max-width: 760px; margin: 0 auto; padding: 56px 20px 72px; }
+    h1 { font-size: 30px; margin: 0 0 4px; }
+    h2 { font-size: 15px; text-transform: uppercase; letter-spacing: .08em; color: var(--muted); margin: 44px 0 14px; }
+    p { margin: 0 0 12px; }
+    a { color: var(--accent); text-decoration: none; }
+    a:hover { text-decoration: underline; }
+    .lede { color: var(--muted); font-size: 18px; margin-bottom: 18px; }
+    .links a { margin-right: 18px; }
+    .tags { display: flex; flex-wrap: wrap; gap: 8px; margin: 10px 0 0; padding: 0; list-style: none; }
+    .tags li { border: 1px solid var(--line); border-radius: 999px; padding: 3px 12px; font-size: 14px; }
+    .card { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 18px 20px; margin-bottom: 14px; }
+    .card h3 { margin: 0 0 6px; font-size: 18px; }
+    .card p { color: var(--muted); margin: 0 0 8px; }
+    .card .meta { font-size: 14px; }
+    ul.papers { padding-left: 18px; }
+    ul.papers li { margin-bottom: 10px; }
+    footer { margin-top: 56px; color: var(--muted); font-size: 14px; border-top: 1px solid var(--line); padding-top: 16px; }
   </style>
 </head>
 <body>
-  <main>
-    <h1>SQT Geometric Mass Calculator: archived</h1>
-    <p>This page hosted a calculator for a fitted mass table with named inputs. The research program it belonged to
-       was closed in October 2026 (ledger V4.97).</p>
-    <p>The last version of the calculator is kept, with that note at its top:
-       <a href="archive/calculator_v3_1.html">calculator v3.1 (archived)</a>.</p>
-  </main>
+<main>
+
+  <header>
+    <h1>Matthew Gifford</h1>
+    <p class="lede">Security analyst and independent researcher. I work on network security and threat monitoring, and research post-quantum cryptography and computational number theory.</p>
+    <p class="links">
+      <a href="https://github.com/gifgaf0">GitHub</a>
+      <!-- Add when ready: <a href="LINKEDIN_URL">LinkedIn</a> <a href="RESUME_URL">Résumé</a> -->
+    </p>
+    <ul class="tags">
+      <li>CompTIA Security+</li>
+      <li>Cisco CCST</li>
+      <li>Google Cybersecurity Certificate</li>
+      <li>AS, Network Security</li>
+      <li>OSINT</li>
+    </ul>
+  </header>
+
+  <h2>Security and cryptography</h2>
+
+  <div class="card">
+    <h3><a href="https://github.com/gifgaf0/hybrid-pqc-kem">Hybrid post-quantum KEM</a></h3>
+    <p>A standards-only hybrid key encapsulation mechanism: ML-KEM (FIPS 203) with X25519 (RFC 7748) through the X-Wing combiner, an SP 800-90A DRBG with SP 800-90B health tests, and composite ML-DSA + EdDSA signatures. Known-answer tests are pinned to published vectors.</p>
+    <p class="meta">Python · ML-KEM · X25519 · ML-DSA · NIST SP 800-90A/B</p>
+  </div>
+
+  <div class="card">
+    <h3><a href="https://github.com/gifgaf0/lattice-key-invariants">Lattice key invariants</a></h3>
+    <p>Exact diagnostics that catch a structural weakness in lattice public keys before standardization: keys built from a fixed family of linear maps are rank-deficient at every size. Two papers and a dependency-free Python bench.</p>
+    <p class="meta">Python · lattice cryptography · cryptanalysis</p>
+  </div>
+
+  <h2>Mathematics</h2>
+
+  <div class="card">
+    <h3><a href="https://github.com/gifgaf0/prime-square-murmurations">Prime-square murmurations</a></h3>
+    <p>Code and a Lean 4 formalization for the murmurations paper. One command rebuilds the proofs and reruns every numerical check against its saved log.</p>
+    <p class="meta">Lean 4 · Mathlib · Python</p>
+  </div>
+
+  <div class="card">
+    <h3><a href="https://github.com/gifgaf0/number-theory-experiments">Number-theory experiments</a></h3>
+    <p>Pre-registered computational tests on primes: each one is frozen in a public commit before any data exist, and seeded from a public randomness beacon round published after the freeze. Includes the consecutive-prime bias test at 10¹², 2⁶⁴ and 2¹²⁸.</p>
+    <p class="meta">Python · C · drand beacon · pre-registration</p>
+  </div>
+
+  <h2>Physics (exploratory)</h2>
+
+  <div class="card">
+    <h3><a href="https://github.com/gifgaf0/seed-experiments">Seed experiments</a></h3>
+    <p>A pre-registered series of field-theory experiments, each computed twice by independent code and reconciled in the open.</p>
+  </div>
+
+  <div class="card">
+    <h3><a href="https://github.com/gifgaf0/sqt-archive">SQT program archive</a></h3>
+    <p>A research program I ran and closed in October 2026, with its full ledger and the audit that ended it. The mathematics and three standalone results carry forward. The <a href="archive/calculator_v3_1.html">archived calculator</a> is kept here.</p>
+  </div>
+
+  <h2>Papers</h2>
+  <ul class="papers">
+    <li>Beyond Rank Ceilings: Exact Pre-Standardization Diagnostics for Degree-2 and Masked Subspace Invariants (2026). <a href="https://doi.org/10.5281/zenodo.25019974">doi:10.5281/zenodo.25019974</a></li>
+    <li>Generator-Induced Invariants in Lattice Public Keys (2026). <a href="https://doi.org/10.5281/zenodo.23411023">doi:10.5281/zenodo.23411023</a></li>
+    <li>A rank collapse in a sedenion Module-LWE proposal, and why a uniform matrix does not repair it (2026). <a href="https://doi.org/10.5281/zenodo.23270248">doi:10.5281/zenodo.23270248</a></li>
+    <li>How large is the consecutive-prime bias? A pre-registered test of the untruncated Hardy–Littlewood size for χ₋₃, χ₋₄ and (·/5) at 10¹², 2⁶⁴ and 2¹²⁸ (2026). <a href="https://doi.org/10.5281/zenodo.24472491">doi:10.5281/zenodo.24472491</a></li>
+    <li>Gauge Group and Generation Structure from the Császár Polyhedron (2026). <a href="https://doi.org/10.5281/zenodo.19157947">doi:10.5281/zenodo.19157947</a></li>
+  </ul>
+
+  <footer>Matthew Gifford · <a href="https://github.com/gifgaf0">github.com/gifgaf0</a></footer>
+
+</main>
 </body>
 </html>

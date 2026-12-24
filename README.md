@@ -10,3 +10,4 @@ The research projects that used to live in this repository now have their own re
 - [seed-experiments](https://github.com/gifgaf0/seed-experiments)
 - [sqt-archive](https://github.com/gifgaf0/sqt-archive)
 - [prime-square-murmurations](https://github.com/gifgaf0/prime-square-murmurations)
+- [prime-power-murmurations](https://github.com/gifgaf0/prime-power-murmurations)
